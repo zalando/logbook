@@ -108,7 +108,8 @@ public final class ExtendedLogFormatSink implements Sink {
     private String getFieldOutput(final String outputField, final Map<String, String> fieldValMap,
                                   final HttpRequest request, final HttpResponse response) {
         if (supportedFields.contains(outputField)) {
-            return fieldValMap.get(outputField);
+            final String fieldVal = fieldValMap.get(outputField);
+            return fieldVal == null ? OMITTED_FIELD : fieldVal;
         }
         Matcher csHeaderMatcher = CS_HEADER_REGEX.matcher(outputField);
         if (csHeaderMatcher.find()) {

@@ -152,6 +152,26 @@ final public class ExtendedLogFormatSinkTest {
         assertEquals("2019-08-02 08:16:41 185.85.220.253 localhost POST /search ?q=zalando 200 0 0 0.125 HTTP/1.1 - - -", output);
     }
 
+    @Test
+    void testUnknownStatusCodeWithoutReasonPhraseAmongOtherFields() throws IOException {
+        final String output = test(
+                MockHttpRequest.create(),
+                MockHttpResponse.create().withStatus(299),
+                "sc-status sc-comment cs-method");
+
+        assertEquals("299 - GET", output);
+    }
+
+    @Test
+    void testUnknownStatusCodeWithoutReasonPhraseAsSingleField() throws IOException {
+        final String output = test(
+                MockHttpRequest.create(),
+                MockHttpResponse.create().withStatus(299),
+                "sc-comment");
+
+        assertEquals("-", output);
+    }
+
     private String test(
             final HttpRequest request,
             final HttpResponse response) throws IOException {

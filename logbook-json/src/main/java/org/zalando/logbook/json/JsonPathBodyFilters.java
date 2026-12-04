@@ -72,7 +72,7 @@ public final class JsonPathBodyFilters {
             return filter(context -> context.map(path, (node, config) -> {
                 Object unwrapped = context.configuration().jsonProvider().unwrap(node);
                 return unwrapped == null ?
-                        NullNode.getInstance() : new StringNode(replacementFunction.apply(unwrapped.toString()));
+                        NullNode.getInstance() : stringOrNullJsonNode(replacementFunction.apply(unwrapped.toString()));
             }));
         }
 
@@ -92,6 +92,10 @@ public final class JsonPathBodyFilters {
                     return unwrapped;
                 }
             }));
+        }
+
+        private static JsonNode stringOrNullJsonNode(@Nullable final String value) {
+            return value == null ? NullNode.getInstance() : new StringNode(value);
         }
 
     }

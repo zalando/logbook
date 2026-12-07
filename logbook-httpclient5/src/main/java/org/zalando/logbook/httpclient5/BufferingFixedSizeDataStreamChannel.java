@@ -13,7 +13,7 @@ import static lombok.AccessLevel.PACKAGE;
 final class BufferingFixedSizeDataStreamChannel implements DataStreamChannel {
     private final byte[] buffer;
 
-    public byte[] getBuffer() {
+    byte[] getBuffer() {
         return buffer;
     }
 
@@ -23,8 +23,7 @@ final class BufferingFixedSizeDataStreamChannel implements DataStreamChannel {
 
     @Override
     public int write(ByteBuffer src) {
-        ByteBufferUtils.fixedSizeCopy(src, buffer);
-        return 0;
+        return ByteBufferUtils.fixedSizeCopy(src, buffer);
     }
 
     @Override

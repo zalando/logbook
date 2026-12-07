@@ -625,9 +625,18 @@ the `CommonsLogFormatSink`:
 185.85.220.253 - - [02/Aug/2019:08:16:41 0000] "GET /search?q=zalando HTTP/1.1" 200 -
 ```
 
+##### Elastic Common Schema Format
+
+The Elastic Common Schema format ([ECS](https://www.elastic.co/docs/reference/ecs)) is a standardized schema for 
+structuring log and event data, making it easier to search, analyze, and correlate logs across different applications and services. 
+The format is supported when `logbook-spring-boot-ecs-autoconfigure` is on the classpath via the following `EcsSinkSupport` 
+implementations provided by the autoconfiguration:
+1. `DefaultEcsSink`
+2. `HttpStatusCodeBasedEcsSink` (when `logbook.write.status-code-based = true` is [configured](#logger-features)) 
+
 ##### Extended Log Format
 
-The Extended Log Format ([ELF](https://en.wikipedia.org/wiki/Extended_Log_Format)) is a standardised text file format, like Common Log Format (CLF), that is used by web servers when generating log
+The Extended Log Format ([ELF](https://en.wikipedia.org/wiki/Extended_Log_Format)) is a standardized text file format, like Common Log Format (CLF), that is used by web servers when generating log
 files, but ELF files provide more information and flexibility. The format is supported via the `ExtendedLogFormatSink`.
 Also see [W3C](https://www.w3.org/TR/WD-logfile.html) document.
 
@@ -702,11 +711,23 @@ category and the log level `trace`. This can be customized:
 
 ```java
 Logbook logbook = Logbook.builder()
-    .sink(new DefaultSink(
-            new DefaultHttpLogFormatter(),
-            new DefaultHttpLogWriter()
-    ))
+    .sink(new DefaultSink(new DefaultHttpLogFormatter()))
     .build();
+```
+
+##### Logger features
+
+Logger can also log the responses with `WARN` / `ERROR` levels based on the HTTP response status codes. This can be customized programmatically:
+```java
+Logbook logbook = Logbook.builder()
+        .sink(new HttpStatusCodeBasedSink(new DefaultHttpLogFormatter()))
+        .build();
+```
+
+or by configuring a property
+
+```
+logbook.write.status-code-based: true
 ```
 
 ##### Stream
@@ -777,7 +798,7 @@ details.
 #### Form Requests
 
 As of Logbook 1.5.0, you can now specify one of three strategies that define how Logbook deals with this situation by
-using the `logbook.servlet.form-request` system property:
+using the `logbook.filter.form-request` system property:
 
 | Value            | Pros                                                                              | Cons                                               |
 |------------------|-----------------------------------------------------------------------------------|----------------------------------------------------|
@@ -806,6 +827,33 @@ context.addFilter("LogbookFilter", new LogbookFilter(logbook))
 ```
 
 The first logbook filter will log unauthorized requests **only**. The second filter will log authorized requests, as always.
+
+#### Async Completion Listener
+
+For asynchronous requests the response is written on a different thread than the one that handled the request. `LogbookFilter` registers an `AsyncOnCompleteListener` to log the response once it becomes
+available, so any thread-local context — a tracing context, an MDC, a security context — is no longer visible by the time the response is logged.
+
+`AsyncOnCompleteListenerWrapper` wraps that listener before it is registered, on the request thread, which is where such context can still be captured:
+
+```java
+AsyncOnCompleteListenerWrapper wrapper = listener -> {
+    final ContextSnapshot snapshot = contextSnapshotFactory.captureAll();
+    return event -> {
+        try (ContextSnapshot.Scope ignored = snapshot.setThreadLocals()) {
+            listener.onComplete(event);
+        }
+    };
+};
+
+context.addFilter("LogbookFilter", new LogbookFilter(logbook).withAsyncOnCompleteListenerWrapper(wrapper))
+    .addMappingForUrlPatterns(EnumSet.of(REQUEST, ASYNC), true, "/*");
+```
+
+`SecureLogbookFilter` supports the same. The default, `AsyncOnCompleteListenerWrapper.identity()`, registers the listener as-is.
+
+With the Spring Boot starter it is enough to declare an `AsyncOnCompleteListenerWrapper` bean; it is picked up by both the `logbookFilter` and the `secureLogbookFilter`.
+
+Note that `wrap` is called once per filter for every asynchronous request — twice when both filters are registered — and always on the request thread. Implementations must therefore be stateless and thread-safe, and should capture the context inside `wrap` as shown above rather than storing it in a field.
 
 ### HTTP Client
 
@@ -922,6 +970,37 @@ Users of Spring WebFlux can pick any of the following options:
 - Programmatically create a `ReactorClientHttpConnector` (passing an `HttpClient`)
 - Register a custom `WebClientCustomizer`
 - Use separate connector-independent module `logbook-spring-webflux`
+
+##### Reactive server mode
+
+On the reactive stack the Spring Boot starter registers a Reactor Netty handler by default. It sits at the
+transport layer, so the request is logged before tracing has started and the request entry carries no trace id.
+
+Set `logbook.reactive.server-mode` to `web-filter` to log through `LogbookWebFilter` instead. It runs inside the
+WebFlux pipeline, after tracing has started. It can also capture responses resolved inside the WebFlux/controller
+pipeline, including responses produced by `@RestControllerAdvice`. It does not guarantee capture of every global
+`WebExceptionHandler` or default error response:
+
+```yaml
+logbook:
+  reactive:
+    server-mode: web-filter
+
+spring:
+  reactor:
+    # required for the trace id to reach the MDC, e.g. %X{traceId}
+    context-propagation: auto
+```
+
+Tracing contexts live in the Reactor context, while logging patterns such as `%X{traceId}` read the MDC. Spring Boot
+only bridges the two when `spring.reactor.context-propagation` is set to `auto`, so without it Logbook's entries are
+still written without a trace id.
+
+The filter is registered before Spring Security, so requests rejected by it are logged as well — the same behaviour
+the Reactor Netty handler provides. Declare your own `logbookServerFilter` bean to choose a different order.
+
+The default is `netty`. Only one of the two is ever registered, and `logbook.filter.enabled: false` still
+disables server logging in either mode.
 
 #### Micronaut
 
@@ -1057,6 +1136,7 @@ or the following table to see a list of possible integration points:
 | `Sink`                   |                       | `DefaultSink`                                                             |
 | `HttpLogFormatter`       |                       | `JsonHttpLogFormatter`                                                    |
 | `HttpLogWriter`          |                       | `DefaultHttpLogWriter`                                                    |
+| `AsyncOnCompleteListenerWrapper` | `asyncOnCompleteListenerWrapper` | Identity, see [async completion listener](#async-completion-listener)     |
 
 Multiple filters are merged into one.
 
@@ -1080,6 +1160,8 @@ The following tables show the available configuration (sorted alphabetically):
 | Configuration                            | Description                                                                                                                                                                                                         | Default            |
 |------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------|
 | `logbook.attribute-extractors`           | List of [AttributeExtractor](#attribute-extractor)s, including configurations such as `type` (currently `JwtFirstMatchingClaimExtractor` or `JwtAllMatchingClaimsExtractor`), `claim-names` and `claim-key`.        | `[]`               |
+| `logbook.client.predicate.include`       | Include only certain paths and methods for outgoing requests (if defined)                                                                                                                                           | `[]`               |
+| `logbook.client.predicate.exclude`       | Exclude certain paths and methods for outgoing requests (overrides `logbook.client.predicate.include`)                                                                                                              | `[]`               |
 | `logbook.filter.enabled`                 | Enable the [`LogbookFilter`](#servlet)                                                                                                                                                                              | `true`             |
 | `logbook.filter.form-request-mode`       | Determines how [form requests](#form-requests) are handled                                                                                                                                                          | `body`             |
 | `logbook.filters.body.default-enabled`   | Enables/disables default body filters that are collected by java.util.ServiceLoader                                                                                                                                 | `true`             |
@@ -1092,13 +1174,32 @@ The following tables show the available configuration (sorted alphabetically):
 | `logbook.obfuscate.parameters`           | List of parameter names that need obfuscation                                                                                                                                                                       | `[access_token]`   |
 | `logbook.obfuscate.paths`                | List of paths that need obfuscation. Check [Filtering](#filtering) for syntax.                                                                                                                                      | `[]`               |
 | `logbook.obfuscate.replacement`          | A value to be used instead of an obfuscated one                                                                                                                                                                     | `XXX`              |
-| `logbook.predicate.include`              | Include only certain paths and methods (if defined)                                                                                                                                                                 | `[]`               |
-| `logbook.predicate.exclude`              | Exclude certain  paths and methods  (overrides `logbook.predicate.include`)                                                                                                                                         | `[]`               |
+| `logbook.predicate.include`              | Include only certain paths and methods for all requests (if defined)                                                                                                                                                 | `[]`               |
+| `logbook.predicate.exclude`              | Exclude certain paths and methods for all requests (overrides `logbook.predicate.include`)                                                                                                                           | `[]`               |
+| `logbook.reactive.server-mode`           | Selects the reactive server integration: `netty` or `web-filter` (see [Spring WebFlux](#spring-webflux))                                                                                                            | `netty`            |
+| `logbook.server.predicate.include`       | Include only certain paths and methods for incoming requests (if defined)                                                                                                                                             | `[]`               |
+| `logbook.server.predicate.exclude`       | Exclude certain paths and methods for incoming requests (overrides `logbook.server.predicate.include`)                                                                                                              | `[]`               |
 | `logbook.secure-filter.enabled`          | Enable the [`SecureLogbookFilter`](#servlet)                                                                                                                                                                        | `true`             |
 | `logbook.strategy`                       | [Strategy](#strategy) (`default`, `status-at-least`, `body-only-if-status-at-least`, `without-body`)                                                                                                                | `default`          |
 | `logbook.write.chunk-size`               | Splits log lines into smaller chunks of size up-to `chunk-size`.                                                                                                                                                    | `0` (disabled)     |
 | `logbook.write.status-code-based`        | Enables status-code-aware log levels. Responses with 2xx/3xx are logged at `TRACE`, 4xx at `WARN`, 5xx at `ERROR`. Requests are always logged at `TRACE`.                                                          | `false`            |
 | `logbook.write.max-body-size`            | Truncates the body up to `max-body-size` characters and appends `...`.  <br/> :warning: Logbook will still buffer the full body, if the request is eligible for logging, regardless of the `logbook.write.max-body-size` value | `-1` (disabled)    |
+| `logbook.write.validate-json-body`       | Validates JSON bodies before embedding as raw JSON values. If validation fails, the body is logged as a quoted string instead. Adds a small parsing overhead per request/response.                                  | `false`            |
+
+The global predicates are applied to both incoming and outgoing requests. Use `logbook.server.predicate` for incoming requests and `logbook.client.predicate` for outgoing requests when they need different filters:
+
+```yaml
+logbook:
+  server:
+    predicate:
+      include:
+        - path: /api/**
+        - path: /int/**
+  client:
+    predicate:
+      include:
+        - path: /**
+```
 
 ##### Example configuration
 

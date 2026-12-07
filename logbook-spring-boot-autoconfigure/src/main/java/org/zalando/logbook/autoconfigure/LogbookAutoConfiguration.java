@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
@@ -31,6 +32,7 @@ import org.zalando.logbook.HttpLogFormatter;
 import org.zalando.logbook.HttpLogWriter;
 import org.zalando.logbook.HttpRequest;
 import org.zalando.logbook.Logbook;
+import org.zalando.logbook.Origin;
 import org.zalando.logbook.PathFilter;
 import org.zalando.logbook.QueryFilter;
 import org.zalando.logbook.RequestFilter;
@@ -38,7 +40,6 @@ import org.zalando.logbook.ResponseFilter;
 import org.zalando.logbook.Sink;
 import org.zalando.logbook.Strategy;
 import org.zalando.logbook.attributes.AttributeExtractor;
-import org.zalando.logbook.core.attributes.CompositeAttributeExtractor;
 import org.zalando.logbook.attributes.NoOpAttributeExtractor;
 import org.zalando.logbook.core.BodyOnlyIfStatusAtLeastStrategy;
 import org.zalando.logbook.core.ChunkingSink;
@@ -50,28 +51,27 @@ import org.zalando.logbook.core.DefaultHttpLogWriter;
 import org.zalando.logbook.core.DefaultSink;
 import org.zalando.logbook.core.DefaultStrategy;
 import org.zalando.logbook.core.HeaderFilters;
+import org.zalando.logbook.core.HttpStatusCodeBasedSink;
 import org.zalando.logbook.core.PathFilters;
 import org.zalando.logbook.core.QueryFilters;
 import org.zalando.logbook.core.RequestFilters;
 import org.zalando.logbook.core.ResponseFilters;
 import org.zalando.logbook.core.SplunkHttpLogFormatter;
 import org.zalando.logbook.core.StatusAtLeastStrategy;
-import org.zalando.logbook.core.StatusCodeBasedSink;
 import org.zalando.logbook.core.WithoutBodyStrategy;
+import org.zalando.logbook.core.attributes.CompositeAttributeExtractor;
 import org.zalando.logbook.httpclient.LogbookHttpRequestInterceptor;
 import org.zalando.logbook.httpclient.LogbookHttpResponseInterceptor;
 import org.zalando.logbook.json.Jackson2JsonFieldBodyFilter;
 import org.zalando.logbook.json.JacksonJsonFieldBodyFilter;
-import org.zalando.logbook.json.JsonHttpLogFormatterJackson2;
 import org.zalando.logbook.json.JsonHttpLogFormatter;
+import org.zalando.logbook.json.JsonHttpLogFormatterJackson2;
 import org.zalando.logbook.openfeign.FeignLogbookLogger;
+import org.zalando.logbook.servlet.AsyncOnCompleteListenerWrapper;
 import org.zalando.logbook.servlet.LogbookFilter;
 import org.zalando.logbook.servlet.SecureLogbookFilter;
 import org.zalando.logbook.spring.LogbookClientHttpRequestInterceptor;
 import tools.jackson.databind.json.JsonMapper;
-
-import org.slf4j.event.Level;
-import org.zalando.logbook.core.LevelBasedHttpLogWriter;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -127,8 +127,11 @@ public class LogbookAutoConfiguration {
             final AttributeExtractor attributeExtractor,
             final Sink sink) {
 
+        final Predicate<HttpRequest> mergedCondition = mergeWithOriginSpecificPredicates(
+                mergeWithExcludes(mergeWithIncludes(condition)));
+
         return Logbook.builder()
-                .condition(mergeWithExcludes(mergeWithIncludes(condition)))
+                .condition(mergedCondition)
                 .correlationId(correlationId)
                 .headerFilters(headerFilters)
                 .queryFilters(queryFilters)
@@ -157,27 +160,60 @@ public class LogbookAutoConfiguration {
     }
 
     private Predicate<HttpRequest> mergeWithExcludes(final Predicate<HttpRequest> predicate) {
-        return Stream.concat(
+        return mergeWithExcludes(predicate, Stream.concat(
                         properties.getExclude() // backwards compatibility for deprecated config
                                 .stream()
                                 .map(Conditions::requestTo),
                         properties.getPredicate().getExclude()
                                 .stream()
                                 .map(this::convertToPredicate)
-                )
-                .map(Predicate::negate)
-                .reduce(predicate, Predicate::and);
+                ));
     }
 
     private Predicate<HttpRequest> mergeWithIncludes(final Predicate<HttpRequest> predicate) {
-        return Stream.concat(
+        return mergeWithIncludes(predicate, Stream.concat(
                         properties.getInclude() // backwards compatibility for deprecated config
                                 .stream()
                                 .map(Conditions::requestTo),
                         properties.getPredicate().getInclude()
                                 .stream()
                                 .map(this::convertToPredicate)
-                )
+                ));
+    }
+
+    private Predicate<HttpRequest> mergeWithOriginSpecificPredicates(final Predicate<HttpRequest> predicate) {
+        final Predicate<HttpRequest> serverPredicate = mergeWithSidePredicates(
+                predicate,
+                properties.getServer().getPredicate());
+        final Predicate<HttpRequest> clientPredicate = mergeWithSidePredicates(
+                predicate,
+                properties.getClient().getPredicate());
+
+        return request -> request.getOrigin() == Origin.REMOTE
+                ? serverPredicate.test(request)
+                : clientPredicate.test(request);
+    }
+
+    private Predicate<HttpRequest> mergeWithSidePredicates(
+            final Predicate<HttpRequest> predicate,
+            final LogbookProperties.PredicateProperties sideProperties) {
+        return mergeWithExcludes(
+                mergeWithIncludes(predicate, sideProperties.getInclude().stream().map(this::convertToPredicate)),
+                sideProperties.getExclude().stream().map(this::convertToPredicate));
+    }
+
+    private Predicate<HttpRequest> mergeWithExcludes(
+            final Predicate<HttpRequest> predicate,
+            final Stream<Predicate<HttpRequest>> excludes) {
+        return excludes
+                .map(Predicate::negate)
+                .reduce(predicate, Predicate::and);
+    }
+
+    private Predicate<HttpRequest> mergeWithIncludes(
+            final Predicate<HttpRequest> predicate,
+            final Stream<Predicate<HttpRequest>> includes) {
+        return includes
                 .reduce(Predicate::or)
                 .map(predicate::and)
                 .orElse(predicate);
@@ -309,18 +345,18 @@ public class LogbookAutoConfiguration {
     @API(status = INTERNAL)
     @Bean
     @ConditionalOnMissingBean(Sink.class)
-    public Sink sink(
-            final HttpLogFormatter formatter,
-            final HttpLogWriter writer,
-            final LogbookProperties properties) {
-        if (properties.getWrite().isStatusCodeBased()) {
-            return new StatusCodeBasedSink(
-                    formatter,
-                    new LevelBasedHttpLogWriter(Level.TRACE),
-                    new LevelBasedHttpLogWriter(Level.WARN),
-                    new LevelBasedHttpLogWriter(Level.ERROR));
-        }
+    @ConditionalOnProperty(name = "logbook.write.chunk-size", matchIfMissing = true)
+    @ConditionalOnBooleanProperty(value = "logbook.write.status-code-based", havingValue = false, matchIfMissing = true)
+    public Sink sink(final HttpLogFormatter formatter, final HttpLogWriter writer) {
         return new DefaultSink(formatter, writer);
+    }
+
+    @API(status = INTERNAL)
+    @Bean
+    @ConditionalOnMissingBean(Sink.class)
+    @ConditionalOnBooleanProperty(value = "logbook.write.status-code-based")
+    public Sink statusCodeBasedSink(final HttpLogFormatter formatter) {
+        return new HttpStatusCodeBasedSink(formatter);
     }
 
     @API(status = INTERNAL)
@@ -363,10 +399,15 @@ public class LogbookAutoConfiguration {
         return new DefaultHttpLogWriter();
     }
 
-    @Bean
-    @ConditionalOnMissingBean(LogbookClientHttpRequestInterceptor.class)
-    public LogbookClientHttpRequestInterceptor logbookClientHttpRequestInterceptor(Logbook logbook) {
-        return new LogbookClientHttpRequestInterceptor(logbook);
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.http.client.ClientHttpRequestInterceptor")
+    static class ClientHttpAutoConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(LogbookClientHttpRequestInterceptor.class)
+        public LogbookClientHttpRequestInterceptor logbookClientHttpRequestInterceptor(final Logbook logbook) {
+            return new LogbookClientHttpRequestInterceptor(logbook);
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -434,10 +475,21 @@ public class LogbookAutoConfiguration {
         @Bean
         @ConditionalOnProperty(name = "logbook.filter.enabled", havingValue = "true", matchIfMissing = true)
         @ConditionalOnMissingBean(name = FILTER_NAME)
-        public FilterRegistrationBean<?> logbookFilter(final Logbook logbook) {
+        public FilterRegistrationBean<?> logbookFilter(
+                final Logbook logbook,
+                final AsyncOnCompleteListenerWrapper asyncOnCompleteListenerWrapper) {
+
             final LogbookFilter filter = new LogbookFilter(logbook)
-                    .withFormRequestMode(properties.getFilter().getFormRequestMode());
+                    .withFormRequestMode(properties.getFilter().getFormRequestMode())
+                    .withAsyncOnCompleteListenerWrapper(asyncOnCompleteListenerWrapper);
             return newFilter(filter, FILTER_NAME, Ordered.LOWEST_PRECEDENCE);
+        }
+
+        // Declared here, rather than at the top level, so that it is not registered in non-servlet applications
+        @Bean
+        @ConditionalOnMissingBean
+        public AsyncOnCompleteListenerWrapper asyncOnCompleteListenerWrapper() {
+            return AsyncOnCompleteListenerWrapper.identity();
         }
 
         static FilterRegistrationBean<?> newFilter(final Filter filter, final String filterName, final int order) {
@@ -467,8 +519,13 @@ public class LogbookAutoConfiguration {
         @Bean
         @ConditionalOnProperty(name = "logbook.secure-filter.enabled", havingValue = "true", matchIfMissing = true)
         @ConditionalOnMissingBean(name = FILTER_NAME)
-        public FilterRegistrationBean<?> secureLogbookFilter(final Logbook logbook) {
-            return newFilter(new SecureLogbookFilter(logbook), FILTER_NAME, Ordered.HIGHEST_PRECEDENCE + 1);
+        public FilterRegistrationBean<?> secureLogbookFilter(
+                final Logbook logbook,
+                final AsyncOnCompleteListenerWrapper asyncOnCompleteListenerWrapper) {
+
+            final SecureLogbookFilter filter = new SecureLogbookFilter(logbook)
+                    .withAsyncOnCompleteListenerWrapper(asyncOnCompleteListenerWrapper);
+            return newFilter(filter, FILTER_NAME, Ordered.HIGHEST_PRECEDENCE + 1);
         }
     }
 
@@ -507,7 +564,7 @@ public class LogbookAutoConfiguration {
         @ConditionalOnMissingBean(HttpLogFormatter.class)
         @ConditionalOnProperty(name = "logbook.format.style", havingValue = "json", matchIfMissing = true)
         public HttpLogFormatter jsonFormatter() {
-            return new JsonHttpLogFormatter();
+            return new JsonHttpLogFormatter(new JsonMapper(), properties.getWrite().isValidateJsonBody());
         }
 
         @API(status = INTERNAL)
@@ -562,7 +619,7 @@ public class LogbookAutoConfiguration {
         @ConditionalOnMissingBean(HttpLogFormatter.class)
         @ConditionalOnProperty(name = "logbook.format.style", havingValue = "json", matchIfMissing = true)
         public HttpLogFormatter jackson2JsonFormatter(final ObjectMapper mapper) {
-            return new JsonHttpLogFormatterJackson2(mapper);
+            return new JsonHttpLogFormatterJackson2(mapper, properties.getWrite().isValidateJsonBody());
         }
 
         @API(status = INTERNAL)

@@ -29,9 +29,12 @@ public final class LogbookProperties {
     private final List<String> include = new ArrayList<>();
     private final List<String> exclude = new ArrayList<>();
     private final PredicateProperties predicate = new PredicateProperties();
+    private final SideProperties server = new SideProperties();
+    private final SideProperties client = new SideProperties();
     private final Obfuscate obfuscate = new Obfuscate();
     private final Write write = new Write();
     private final Filter filter = new Filter();
+    private final Reactive reactive = new Reactive();
     private final List<ExtractorProperty> attributeExtractors = new ArrayList<>();
     private final Ecs ecs = new Ecs();
 
@@ -51,12 +54,29 @@ public final class LogbookProperties {
         private int chunkSize;
         private int maxBodySize = -1;
         private boolean statusCodeBased = false;
+        
+        /**
+         * When true, JSON body validation is performed before embedding bodies as raw JSON.
+         * Adds a small parsing overhead. Disabled by default.
+         */
+        private boolean validateJsonBody = false;
     }
 
     @Getter
     @Setter
     public static class Filter {
         private FormRequestMode formRequestMode = FormRequestMode.fromProperties();
+    }
+
+    @Getter
+    @Setter
+    public static class Reactive {
+        private ServerMode serverMode = ServerMode.NETTY;
+    }
+
+    public enum ServerMode {
+        NETTY,
+        WEB_FILTER
     }
 
     @Getter
@@ -113,6 +133,12 @@ public final class LogbookProperties {
     public static class PredicateProperties {
         private List<LogbookPredicate> include = new ArrayList<>();
         private List<LogbookPredicate> exclude = new ArrayList<>();
+    }
+
+    @Getter
+    @Setter
+    public static class SideProperties {
+        private final PredicateProperties predicate = new PredicateProperties();
     }
 
     @Getter

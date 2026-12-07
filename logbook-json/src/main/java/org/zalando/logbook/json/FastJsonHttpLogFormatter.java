@@ -5,6 +5,7 @@ import tools.jackson.core.ObjectWriteContext;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.json.JsonMapper;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apiguardian.api.API;
 import org.zalando.logbook.ContentType;
 import org.zalando.logbook.Correlation;
@@ -25,23 +26,32 @@ import static org.apiguardian.api.API.Status.STABLE;
  * A custom {@link HttpLogFormatter} that produces JSON objects.
  */
 @API(status = STABLE)
-@AllArgsConstructor
+@Slf4j
 public final class FastJsonHttpLogFormatter implements HttpLogFormatter {
 
-    private final JsonFactory factory;
+    private final JsonMapper jsonMapper;
 
     private final JsonFieldWriter delegate;
 
     public FastJsonHttpLogFormatter() {
-        this(new JsonMapper());
+        this(JsonMapper.builder().build());
     }
 
     public FastJsonHttpLogFormatter(final JsonMapper mapper) {
-        this(mapper, new DefaultJsonFieldWriter());
+        this(mapper, false);
+    }
+
+    public FastJsonHttpLogFormatter(final JsonMapper mapper, final boolean validateJsonBody) {
+        this(mapper, new DefaultJsonFieldWriter(mapper, validateJsonBody));
+    }
+
+    public FastJsonHttpLogFormatter(final JsonFactory factory, final JsonFieldWriter delegate) {
+        this(JsonMapper.builder(factory).build(), delegate);
     }
 
     public FastJsonHttpLogFormatter(final JsonMapper mapper, final JsonFieldWriter writer) {
-        this(mapper.tokenStreamFactory(), writer);
+        this.jsonMapper = mapper;
+        this.delegate = writer;
     }
 
     @FunctionalInterface
@@ -72,7 +82,7 @@ public final class FastJsonHttpLogFormatter implements HttpLogFormatter {
 
         final StringWriter writer = new StringWriter(message.getBody().length + 2048);
 
-        try (final JsonGenerator generator = factory.createGenerator(ObjectWriteContext.empty(), writer)) {
+        try (final JsonGenerator generator = jsonMapper.createGenerator(writer)) {
             generator.writeStartObject();
             formatter.format(correlation, message, generator);
             delegate.write(message, generator);
@@ -83,6 +93,18 @@ public final class FastJsonHttpLogFormatter implements HttpLogFormatter {
     }
 
     private static class DefaultJsonFieldWriter implements JsonFieldWriter {
+
+        private final JsonMapper mapper;
+        private final boolean validateJsonBody;
+
+        DefaultJsonFieldWriter(final JsonMapper mapper) {
+            this(mapper, false);
+        }
+
+        DefaultJsonFieldWriter(final JsonMapper mapper, final boolean validateJsonBody) {
+            this.mapper = mapper;
+            this.validateJsonBody = validateJsonBody;
+        }
 
         @Override
         public <M extends HttpMessage> void write(M message, JsonGenerator generator) throws IOException {
@@ -127,7 +149,11 @@ public final class FastJsonHttpLogFormatter implements HttpLogFormatter {
             final String contentType = message.getContentType();
 
             if (ContentType.isJsonMediaType(contentType)) {
-                generator.writeRawValue(body);
+                if (JsonUtil.looksLikeJson(body) && (!validateJsonBody || JsonUtil.isValidJson(body, mapper))) {
+                    generator.writeRawValue(body);
+                } else {
+                    generator.writeString(body);
+                }
             } else {
                 generator.writeString(body);
             }

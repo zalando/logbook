@@ -15,12 +15,21 @@ import org.zalando.logbook.StructuredHttpLogFormatter;
 import java.io.IOException;
 import java.util.Map;
 
+/**
+    @deprecated To be replaced with functionally equivalent {@link DefaultEcsSink}
+ */
+@Deprecated(since = "4.2.0", forRemoval = false)
 @RequiredArgsConstructor
 public class EcsSink implements Sink {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Logbook.class);
 
     private final StructuredHttpLogFormatter structuredHttpLogFormatter;
+
+    @Override
+    public boolean isActive() {
+        return LOGGER.isTraceEnabled();
+    }
 
     @Override
     public void write(Precorrelation precorrelation, HttpRequest httpRequest) throws IOException {
@@ -39,5 +48,4 @@ public class EcsSink implements Sink {
         content.forEach(loggingEventBuilder::addKeyValue);
         loggingEventBuilder.log(structuredHttpLogFormatter.format(content));
     }
-
 }

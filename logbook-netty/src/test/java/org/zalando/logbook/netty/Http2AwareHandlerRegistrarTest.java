@@ -145,6 +145,35 @@ class Http2AwareHandlerRegistrarTest {
         errors.assertNoRejectedExecutionException();
     }
 
+    @Test
+    void shouldCorrelateClientLogsAcrossH2cUpgrade() {
+        final CapturingWriter clientWriter = new CapturingWriter();
+        final ConnectionProvider connections = ConnectionProvider.create("h2c-upgrade-test", 1);
+        try {
+            server = startDualProtocolServer(new CapturingWriter(), new LifecycleErrorObserver());
+            final HttpClient client = Http2AwareHandlerRegistrar.installOnClient(HttpClient.create(connections)
+                    .protocol(HttpProtocol.HTTP11, HttpProtocol.H2C)
+                    .baseUrl("http://localhost:" + server.port()), logbook(clientWriter));
+
+            assertThat(client.get().uri("/h2c-dual")
+                    .responseSingle((ignored, content) -> content.asString())
+                    .block(TIMEOUT)).isEqualTo("h2c-dual-response");
+            assertThat(client.get().uri("/http11-dual")
+                    .responseSingle((ignored, content) -> content.asString())
+                    .block(TIMEOUT)).isEqualTo("http11-dual-response");
+
+            awaitMessages(clientWriter, 4);
+            assertThat(clientWriter.requests).satisfiesExactly(
+                    request -> assertThat(request).contains("/h2c-dual", "HTTP/1.1"),
+                    request -> assertThat(request).contains("/http11-dual", "HTTP/2.0"));
+            assertThat(clientWriter.responses).hasSize(2)
+                    .allSatisfy(response -> assertThat(response).contains("HTTP/2.0 200 OK"));
+            assertThat(clientWriter.responseIds).containsExactlyElementsOf(clientWriter.requestIds);
+        } finally {
+            connections.disposeLater().block(TIMEOUT);
+        }
+    }
+
     @Nested
     class Client {
 
@@ -329,7 +358,9 @@ class Http2AwareHandlerRegistrarTest {
         while (writer.size() < expected && System.nanoTime() < deadline) {
             LockSupport.parkNanos(Duration.ofMillis(10).toNanos());
         }
-        assertThat(writer.size()).isGreaterThanOrEqualTo(expected);
+        assertThat(writer.size())
+                .as("total log entries (%s requests, %s responses)", writer.requests.size(), writer.responses.size())
+                .isGreaterThanOrEqualTo(expected);
     }
 
     private void assertH2cRequest(final Queue<String> messages, final String body) {
@@ -364,14 +395,18 @@ class Http2AwareHandlerRegistrarTest {
 
         private final Queue<String> requests = new ConcurrentLinkedQueue<>();
         private final Queue<String> responses = new ConcurrentLinkedQueue<>();
+        private final Queue<String> requestIds = new ConcurrentLinkedQueue<>();
+        private final Queue<String> responseIds = new ConcurrentLinkedQueue<>();
 
         @Override
         public void write(final Precorrelation correlation, final String request) throws IOException {
+            requestIds.add(correlation.getId());
             requests.add(request);
         }
 
         @Override
         public void write(final Correlation correlation, final String response) throws IOException {
+            responseIds.add(correlation.getId());
             responses.add(response);
         }
 

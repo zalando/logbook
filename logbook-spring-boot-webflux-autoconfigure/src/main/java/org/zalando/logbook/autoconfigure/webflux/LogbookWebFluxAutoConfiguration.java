@@ -20,7 +20,7 @@ import org.springframework.web.server.WebFilterChain;
 import org.zalando.logbook.Logbook;
 import org.zalando.logbook.autoconfigure.webflux.condition.ConditionalOnNettyServerMode;
 import org.zalando.logbook.autoconfigure.webflux.condition.ConditionalOnWebFilterServerMode;
-import org.zalando.logbook.netty.LogbookServerHandler;
+import org.zalando.logbook.netty.Http2AwareHandlerRegistrar;
 import org.zalando.logbook.spring.webflux.LogbookExchangeFilterFunction;
 import org.zalando.logbook.spring.webflux.LogbookWebFilter;
 import reactor.core.publisher.Mono;
@@ -46,7 +46,7 @@ public class LogbookWebFluxAutoConfiguration {
         @ConditionalOnProperty(name = "logbook.filter.enabled", havingValue = "true", matchIfMissing = true)
         @ConditionalOnMissingBean(name = CUSTOMIZER_NAME)
         public NettyServerCustomizer logbookNettyServerCustomizer(final Logbook logbook) {
-            return httpServer -> httpServer.doOnConnection(connection -> connection.addHandlerLast(new LogbookServerHandler(logbook)));
+            return httpServer -> Http2AwareHandlerRegistrar.installOnServer(httpServer, logbook);
         }
     }
 

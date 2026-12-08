@@ -1,14 +1,17 @@
 package org.zalando.logbook.netty;
 
 import io.netty.channel.ChannelPipeline;
+import io.netty.handler.codec.http.DefaultHttpResponse;
 import org.apiguardian.api.API;
 import org.zalando.logbook.Logbook;
 import reactor.netty.ConnectionObserver;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.http.client.HttpClientResponse;
 import reactor.netty.http.client.HttpClientState;
 import reactor.netty.http.server.HttpServer;
 
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
+import static org.zalando.fauxpas.FauxPas.throwingRunnable;
 
 /**
  * Installs {@link LogbookClientHandler} and {@link LogbookServerHandler} on Reactor Netty
@@ -51,6 +54,27 @@ public final class Http2AwareHandlerRegistrar {
                 if (!Http2.hasConnectionHandler(pipeline)
                         && pipeline.get(LogbookClientHandler.class) == null) {
                     connection.addHandlerLast(new LogbookClientHandler(logbook));
+                }
+            } else if (state == HttpClientState.RESPONSE_RECEIVED) {
+                final var stream = connection.channel();
+                final var parent = stream.parent();
+                if (parent != null
+                        && "1".equals(((HttpClientResponse) connection).responseHeaders().get("x-http2-stream-id"))
+                        && stream.pipeline().get(LogbookClientHandler.class) == null) {
+                    final var response = (HttpClientResponse) connection;
+                    final var upgrade = parent.pipeline().get(LogbookClientHandler.class);
+                    if (upgrade != null) {
+                        final var handler = new LogbookClientHandler(upgrade);
+                        connection.addHandlerLast(handler);
+                        final var context = stream.pipeline().context(handler);
+                        if (context == null) {
+                            return;
+                        }
+                        parent.pipeline().remove(upgrade);
+                        final var head = new DefaultHttpResponse(
+                                response.version(), response.status(), response.responseHeaders());
+                        throwingRunnable(() -> handler.startResponse(context, head)).run();
+                    }
                 }
             }
         });

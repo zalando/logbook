@@ -4,6 +4,7 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.http.DefaultHttpHeaders;
 import io.netty.handler.codec.http2.HttpConversionUtil;
 import io.netty.handler.codec.http2.Http2ConnectionHandler;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +23,7 @@ import reactor.netty.Connection;
 import reactor.netty.ConnectionObserver;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.client.HttpClient;
+import reactor.netty.http.client.HttpClientResponse;
 import reactor.netty.http.client.HttpClientState;
 import reactor.netty.http.HttpProtocol;
 import reactor.netty.http.server.HttpServer;
@@ -43,6 +45,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class Http2AwareHandlerRegistrarTest {
 
@@ -216,6 +219,51 @@ class Http2AwareHandlerRegistrarTest {
             observer.onStateChange(conn, ConnectionObserver.State.DISCONNECTING);
             verify(conn, never()).addHandlerLast(any());
         }
+
+        @Test
+        void shouldNotInstallClientHandlerOnStreamWhenParentHasNone() {
+            ConnectionObserver observer = captureClientObserver(mock(Logbook.class));
+            ChannelPipeline parentPipeline = mock(ChannelPipeline.class);
+            Connection conn = mockResponseReceivedStreamConnection("1", parentPipeline);
+            observer.onStateChange(conn, HttpClientState.RESPONSE_RECEIVED);
+            verify(conn, never()).addHandlerLast(any(LogbookClientHandler.class));
+        }
+
+        @Test
+        void shouldNotInstallClientHandlerOnStreamOtherThanUpgradeStream() {
+            ConnectionObserver observer = captureClientObserver(mock(Logbook.class));
+            ChannelPipeline parentPipeline = mock(ChannelPipeline.class);
+            LogbookClientHandler upgrade = mock(LogbookClientHandler.class);
+            when(parentPipeline.get(LogbookClientHandler.class)).thenReturn(upgrade);
+            Connection conn = mockResponseReceivedStreamConnection("3", parentPipeline);
+            observer.onStateChange(conn, HttpClientState.RESPONSE_RECEIVED);
+            verify(conn, never()).addHandlerLast(any(LogbookClientHandler.class));
+            verify(parentPipeline, never()).remove(any(ChannelHandler.class));
+        }
+
+        @Test
+        void shouldKeepPipelinesOnStreamHandlerNameCollision() {
+            ConnectionObserver observer = captureClientObserver(mock(Logbook.class));
+            ChannelPipeline parentPipeline = mock(ChannelPipeline.class);
+            LogbookClientHandler upgrade = mock(LogbookClientHandler.class);
+            when(parentPipeline.get(LogbookClientHandler.class)).thenReturn(upgrade);
+            Connection conn = mockResponseReceivedStreamConnection("1", parentPipeline);
+            when(conn.channel().pipeline().context(any(ChannelHandler.class))).thenReturn(null);
+            observer.onStateChange(conn, HttpClientState.RESPONSE_RECEIVED);
+            verify(conn, times(1)).addHandlerLast(any(LogbookClientHandler.class));
+            verify(parentPipeline, never()).remove(any(ChannelHandler.class));
+        }
+
+        @Test
+        void shouldNotInstallClientHandlerOnStreamThatAlreadyHasOne() {
+            ConnectionObserver observer = captureClientObserver(mock(Logbook.class));
+            ChannelPipeline parentPipeline = mock(ChannelPipeline.class);
+            Connection conn = mockResponseReceivedStreamConnection("1", parentPipeline);
+            when(conn.channel().pipeline().get(LogbookClientHandler.class))
+                    .thenReturn(mock(LogbookClientHandler.class));
+            observer.onStateChange(conn, HttpClientState.RESPONSE_RECEIVED);
+            verify(conn, never()).addHandlerLast(any(LogbookClientHandler.class));
+        }
     }
 
     @Nested
@@ -284,6 +332,22 @@ class Http2AwareHandlerRegistrarTest {
         T handler = mock(handlerClass);
         when(pipeline.get(handlerClass)).thenReturn(handler);
         when(pipeline.toMap()).thenReturn(Map.of("handler", handler));
+        return conn;
+    }
+
+    private Connection mockResponseReceivedStreamConnection(
+            final String streamId,
+            final ChannelPipeline parentPipeline) {
+        Connection conn = mock(Connection.class, withSettings().extraInterfaces(HttpClientResponse.class));
+        Channel stream = mock(Channel.class);
+        Channel parent = mock(Channel.class);
+        ChannelPipeline streamPipeline = mock(ChannelPipeline.class);
+        when(conn.channel()).thenReturn(stream);
+        when(stream.parent()).thenReturn(parent);
+        when(stream.pipeline()).thenReturn(streamPipeline);
+        when(parent.pipeline()).thenReturn(parentPipeline);
+        when(((HttpClientResponse) conn).responseHeaders())
+                .thenReturn(new DefaultHttpHeaders().set("x-http2-stream-id", streamId));
         return conn;
     }
 

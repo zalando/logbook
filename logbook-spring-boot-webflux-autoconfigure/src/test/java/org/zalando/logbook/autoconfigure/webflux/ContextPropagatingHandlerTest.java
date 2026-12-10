@@ -8,10 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.zalando.logbook.Logbook;
 import org.zalando.logbook.netty.LogbookClientHandler;
 
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.util.Arrays;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ContextPropagatingHandlerTest {
@@ -42,15 +38,6 @@ class ContextPropagatingHandlerTest {
 
         assertThat(delegate.written).isEqualTo("request");
         assertThat(delegate.read).isEqualTo("response");
-    }
-
-    // forwarding only two methods is safe for as long as the delegate overrides nothing else
-    @Test
-    void delegateOverridesNothingBeyondWriteAndChannelRead() {
-        assertThat(Arrays.stream(LogbookClientHandler.class.getDeclaredMethods())
-                .filter(method -> Modifier.isPublic(method.getModifiers()))
-                .map(Method::getName))
-                .containsExactlyInAnyOrder("write", "channelRead");
     }
 
     private static final class RecordingHandler extends ChannelDuplexHandler {

@@ -1,5 +1,6 @@
 package org.zalando.logbook.autoconfigure.webflux;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -8,6 +9,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.zalando.logbook.Correlation;
 import org.zalando.logbook.HttpLogWriter;
 import org.zalando.logbook.Precorrelation;
+import reactor.core.publisher.Hooks;
 
 import java.io.IOException;
 import java.util.List;
@@ -50,6 +52,11 @@ class LogbookClientAndServerTracingIntegrationTest {
     private HttpLogWriter writer;
 
     private final List<String> loggedTraceIds = new CopyOnWriteArrayList<>();
+
+    @AfterAll
+    static void tearDown() {
+        Hooks.disableAutomaticContextPropagation();
+    }
 
     @BeforeEach
     void setUp() throws IOException {

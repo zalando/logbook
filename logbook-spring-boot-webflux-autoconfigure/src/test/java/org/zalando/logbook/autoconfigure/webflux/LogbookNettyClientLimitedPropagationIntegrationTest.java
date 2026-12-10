@@ -8,6 +8,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.zalando.logbook.Correlation;
 import org.zalando.logbook.HttpLogWriter;
 import org.zalando.logbook.Precorrelation;
+import reactor.core.publisher.Hooks;
 
 import java.io.IOException;
 import java.util.List;
@@ -52,6 +53,7 @@ class LogbookNettyClientLimitedPropagationIntegrationTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        Hooks.disableAutomaticContextPropagation();
         reset(writer);
         loggedTraceIds.clear();
         when(writer.isActive()).thenReturn(true);

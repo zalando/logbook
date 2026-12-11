@@ -11,6 +11,16 @@ import org.zalando.logbook.Logbook;
 import jakarta.annotation.Nullable;
 import java.io.IOException;
 
+/**
+ * Logs a request before, and a response after, classic execution-chain processing.
+ * <p>
+ * Since the request is captured before protocol interceptors run, headers added by
+ * HttpClient defaults, user-agent configuration, or request interceptors are not visible.
+ * Use {@link LogbookHttpResponseExecHandler} together with a last-registered
+ * {@link LogbookHttpRequestInterceptor} when those transport-ready values are required.
+ *
+ * @see LogbookHttpResponseExecHandler
+ */
 @Slf4j
 public class LogbookHttpExecHandler implements ExecChainHandler {
 

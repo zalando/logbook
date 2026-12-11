@@ -455,6 +455,21 @@ public class LogbookAutoConfiguration {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({
+            org.apache.hc.client5.http.classic.HttpClient.class,
+            org.zalando.logbook.httpclient5.LogbookHttpResponseExecHandler.class
+    })
+    static class HttpClient5ResponseExecHandlerAutoConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(org.zalando.logbook.httpclient5.LogbookHttpResponseExecHandler.class)
+        public org.zalando.logbook.httpclient5.LogbookHttpResponseExecHandler logbookHttpClient5ResponseExecHandler() {
+            return new org.zalando.logbook.httpclient5.LogbookHttpResponseExecHandler();
+        }
+
+    }
+
+    @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = Type.SERVLET)
     @ConditionalOnClass({
             Servlet.class,

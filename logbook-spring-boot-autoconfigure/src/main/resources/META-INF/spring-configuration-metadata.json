@@ -170,7 +170,7 @@
       "name": "logbook.httpclient5.decompress-response",
       "type": "java.lang.Boolean",
       "defaultValue": false,
-      "description": "Enables/disables additional decompression process for HttpClient with gzip encoded body (to logging purposes only)."
+      "description": "Enables logging-only gzip/x-gzip decompression for the legacy LogbookHttpResponseInterceptor path. When Apache HttpClient content compression is enabled, the recommended LogbookHttpResponseExecHandler path uses Apache's response decompression and does not use this property."
     },
     {
       "name": "logbook.include",

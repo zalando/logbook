@@ -1,5 +1,6 @@
 package org.zalando.logbook.httpclient5;
 
+import jakarta.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.hc.core5.http.EntityDetails;
 import org.apache.hc.core5.http.HttpException;
@@ -25,13 +26,28 @@ public final class LogbookHttpRequestInterceptor implements HttpRequestIntercept
     }
 
     @Override
-    public void process(HttpRequest httpRequest, EntityDetails entity, HttpContext context) throws HttpException, IOException {
+    public void process(final HttpRequest httpRequest, final EntityDetails entity, final HttpContext context) throws HttpException, IOException {
         try {
-            LocalRequest request = new LocalRequest(httpRequest, entity);
+            final LogbookHttpExchange exchange = findExchange(context);
+            if (exchange != null && !exchange.claimRequest()) {
+                return;
+            }
+
+            final LocalRequest request = new LocalRequest(httpRequest, entity);
             final ResponseProcessingStage stage = logbook.process(request).write();
-            context.setAttribute(Attributes.STAGE, stage);
+            if (exchange == null) {
+                context.setAttribute(Attributes.STAGE, stage);
+            } else {
+                exchange.setStage(stage);
+            }
         } catch (Exception e) {
             log.warn("Unable to log request. Will skip the request & response logging step.", e);
         }
+    }
+
+    @Nullable
+    private static LogbookHttpExchange findExchange(final HttpContext context) {
+        final Object exchange = context.getAttribute(Attributes.EXCHANGE);
+        return exchange instanceof LogbookHttpExchange logbookExchange ? logbookExchange : null;
     }
 }

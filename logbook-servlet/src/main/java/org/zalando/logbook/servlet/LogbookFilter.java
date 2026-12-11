@@ -61,10 +61,7 @@ public final class LogbookFilter implements HttpFilter {
     }
 
     static long maxBufferSizeFromProperties() {
-        @Nullable String property = System.getProperty("logbook.servlet.max-buffer-size");
-        if (property == null) {
-            property = System.getProperty("logbook.filter.max-buffer-size");
-        }
+        @Nullable final String property = System.getProperty("logbook.servlet.max-buffer-size");
         if (property == null) {
             return -1L;
         }

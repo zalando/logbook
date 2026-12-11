@@ -13,7 +13,6 @@ class MaxBufferSizeTest {
     @Test
     void defaultsToMinusOne() {
         System.clearProperty("logbook.servlet.max-buffer-size");
-        System.clearProperty("logbook.filter.max-buffer-size");
         assertEquals(-1L, LogbookFilter.maxBufferSizeFromProperties());
     }
 
@@ -24,10 +23,10 @@ class MaxBufferSizeTest {
     }
 
     @Test
-    void readsFilterPropertyFallback() {
+    void ignoresFilterProperty() {
         System.clearProperty("logbook.servlet.max-buffer-size");
-        System.setProperty("logbook.filter.max-buffer-size", "2048");
-        assertEquals(2048L, LogbookFilter.maxBufferSizeFromProperties());
+        System.setProperty("logbook.filter.max-buffer-size", "1MB");
+        assertEquals(-1L, LogbookFilter.maxBufferSizeFromProperties());
     }
 
     @Test

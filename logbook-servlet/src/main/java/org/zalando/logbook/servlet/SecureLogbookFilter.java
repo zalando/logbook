@@ -35,6 +35,10 @@ public final class SecureLogbookFilter implements HttpFilter {
         return new SecureLogbookFilter(filter.withAsyncOnCompleteListenerWrapper(asyncOnCompleteListenerWrapper));
     }
 
+    public SecureLogbookFilter withMaxBufferSize(final long maxBufferSize) {
+        return new SecureLogbookFilter(filter.withMaxBufferSize(maxBufferSize));
+    }
+
     @Override
     public void doFilter(final HttpServletRequest request, final HttpServletResponse response,
             final FilterChain chain) throws ServletException, IOException {

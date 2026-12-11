@@ -879,33 +879,57 @@ client.execute(producer, new LogbookHttpAsyncResponseConsumer<>(consumer), callb
 
 ### HTTP Client 5
 
-The `logbook-httpclient5` module contains an `ExecHandler` to use with the `HttpClient`:
+The recommended classic `HttpClient` integration combines a request interceptor with a response execution handler:
+
+```java
+CloseableHttpClient client = HttpClientBuilder.create()
+        .addRequestInterceptorLast(new LogbookHttpRequestInterceptor(logbook))
+        .addExecInterceptorFirst("Logbook", new LogbookHttpResponseExecHandler())
+        .build();
+```
+
+The request interceptor should be added last so that it sees headers added by HttpClient's protocol processing, including default headers and the configured user agent. The execution handler should be added first so that it logs the final response after HttpClient has applied response decompression, when content compression is enabled. Together they log one logical request/response pair, even when HttpClient performs redirects, retries, or authentication challenges internally. Do not register a `LogbookHttpResponseInterceptor` on the same client, since it represents the alternative per-exchange response integration.
+
+Request capture happens at HttpClient's final protocol-processing boundary. Connection-pool waiting, DNS lookup, connection establishment, and TLS negotiation occur before that point, so they are not included in the logged correlation duration. A request that fails before reaching protocol processing is not logged by this integration.
+
+Response headers are logged as exposed by HttpClient. A transparently decoded entity can therefore retain its original `Content-Encoding` or encoded `Content-Length` header even though the logged body is decoded.
+
+The original combined `LogbookHttpExecHandler` remains available for compatibility and avoids an additional protocol interceptor:
+
 ```java
 CloseableHttpClient client = HttpClientBuilder.create()
         .addExecInterceptorFirst("Logbook", new LogbookHttpExecHandler(logbook))
         .build();
 ```
-The Handler should be added first, such that a compression is performed after logging and decompression is performed before logging.
 
-To avoid a breaking change, there is also an `HttpRequestInterceptor` and an `HttpResponseInterceptor` to use with the `HttpClient`, which works fine as long as compression (or other ExecHandlers) is
-not used:
+This combined handler captures the request before HttpClient runs its protocol interceptors. Headers added later by `setDefaultHeaders`, `setUserAgent`, or request interceptors are therefore not included in the request log.
+
+To log every physical exchange instead of one logical exchange, use protocol interceptors. Enabling the response interceptor's decompression option makes gzip and x-gzip bodies available to logging and body filters before HttpClient performs its own decompression:
 
 ```java
 CloseableHttpClient client = HttpClientBuilder.create()
-        .addRequestInterceptorFirst(new LogbookHttpRequestInterceptor(logbook))
-        .addResponseInterceptorFirst(new LogbookHttpResponseInterceptor())
+        .addRequestInterceptorLast(new LogbookHttpRequestInterceptor(logbook))
+        .addResponseInterceptorLast(new LogbookHttpResponseInterceptor(true))
         .build();
 ```
 
-Since the `LogbookHttpResponseInterceptor` is incompatible with the `HttpAsyncClient` there is another way to log responses:
+This mode performs an additional logging-only decompression pass and is limited to gzip and x-gzip. It is useful when each redirect, retry, or authentication exchange that produces a response must be logged separately; an I/O failure without a response still produces only its request record. When using the Spring-provided legacy response-interceptor bean, enable this behavior with `logbook.httpclient5.decompress-response=true`; the interceptor beans still need to be registered on the client.
+
+For the asynchronous client, register the request interceptor last and wrap the response consumer. HttpClient 5.6 transparently decompresses the result before it reaches the consumer when content compression is enabled, so additional Logbook decompression is normally disabled:
 
 ```java
 CloseableHttpAsyncClient client = HttpAsyncClientBuilder.create()
-        .addRequestInterceptorFirst(new LogbookHttpRequestInterceptor(logbook))
+        .addRequestInterceptorLast(new LogbookHttpRequestInterceptor(logbook))
         .build();
-        
+
 // and then wrap your response consumer
-client.execute(producer, new LogbookHttpAsyncResponseConsumer<>(consumer), callback)
+client.execute(
+        producer,
+        new LogbookHttpAsyncResponseConsumer<>(
+                consumer,
+                SimpleHttpResponse::getBodyBytes,
+                false),
+        callback);
 ```
 
 ### JAX-RS 3.x (aka Jakarta RESTful Web Services)
@@ -1178,7 +1202,7 @@ The following tables show the available configuration (sorted alphabetically):
 | `logbook.filters.body.default-enabled`   | Enables/disables default body filters that are collected by java.util.ServiceLoader                                                                                                                                 | `true`             |
 | `logbook.format.style`                   | [Formatting style](#formatting) (`http`, `json`, `curl` or `splunk`)                                                                                                                                                | `json`             |
 | `logbook.httpclient.decompress-response` | Enables/disables additional decompression process for HttpClient with gzip encoded body (to logging purposes only). This means extra decompression and possible performance impact.                                 | `false` (disabled) |
-| `logbook.httpclient5.decompress-response`| Enables/disables additional decompression process for HttpClient with gzip encoded body (to logging purposes only). This means extra decompression and possible performance impact.                                 | `false` (disabled) |
+| `logbook.httpclient5.decompress-response`| Enables/disables logging-only gzip/x-gzip decompression for the legacy HttpClient 5 response-interceptor integration. When content compression is enabled, the recommended response execution handler uses HttpClient's decompressed response instead. | `false` (disabled) |
 | `logbook.minimum-status`                 | Minimum status to enable logging (`status-at-least` and `body-only-if-status-at-least`)                                                                                                                             | `400`              |
 | `logbook.obfuscate.headers`              | List of header names that need obfuscation                                                                                                                                                                          | `[Authorization]`  |
 | `logbook.obfuscate.json-body-fields`     | List of JSON body fields to be obfuscated                                                                                                                                                                           | `[]`               |

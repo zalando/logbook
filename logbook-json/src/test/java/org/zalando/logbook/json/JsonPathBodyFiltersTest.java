@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.zalando.logbook.BodyFilter;
 
 import java.io.IOException;
+import java.util.Map;
 
 import static ch.qos.logback.classic.Level.TRACE;
 import static com.google.common.io.Resources.getResource;
@@ -172,6 +173,38 @@ class JsonPathBodyFiltersTest {
 
         final DocumentContext result = parse(unit.filter(type, student));
         assertThat(result.read("$.nickname", Object.class)).isNull();
+    }
+
+    @Test
+    void replacesValueWithNullWhenReplacementFunctionReturnsNull() {
+        final Map<String, String> aliases = Map.of();
+        final BodyFilter unit = jsonPath("$.secret").replace(aliases::get);
+
+        final String actual = unit.filter(type, "{\"secret\":\"top-secret\",\"other\":1}");
+
+        assertThat(actual).isEqualTo("{\"secret\":null,\"other\":1}");
+    }
+
+    @Test
+    void replacesRemainingArrayValuesWhenReplacementFunctionReturnsNullForOne() {
+        final Map<String, String> aliases = Map.of("a", "MASKED", "c", "MASKED");
+        final BodyFilter unit = jsonPath("$.tokens.*").replace(aliases::get);
+
+        final String actual = unit.filter(type, "{\"tokens\":[\"a\",\"b\",\"c\"]}");
+
+        assertThat(actual).isEqualTo("{\"tokens\":[\"MASKED\",null,\"MASKED\"]}");
+    }
+
+    @Test
+    void replacesValuesWhenMergedReplacementFunctionReturnsNull() {
+        final Map<String, String> aliases = Map.of("a", "MASKED");
+        final BodyFilter tokens = jsonPath("$.tokens.*").replace(aliases::get);
+        final BodyFilter password = jsonPath("$.password").replace("XXX");
+        final BodyFilter unit = BodyFilter.merge(tokens, password);
+
+        final String actual = unit.filter(type, "{\"password\":\"p@ss\",\"tokens\":[\"a\",\"b\"]}");
+
+        assertThat(actual).isEqualTo("{\"password\":\"XXX\",\"tokens\":[\"MASKED\",null]}");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.zalando.logbook.servlet;
 
+import jakarta.annotation.Nullable;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +22,8 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URLEncoder;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.Optional;
@@ -429,6 +432,9 @@ final class RemoteRequest extends HttpServletRequestWrapper implements HttpReque
         return Optional
                 .ofNullable(contentTypeHeader)
                 .map(ContentType::parseCharset)
+                .or(() -> Optional
+                        .ofNullable(getCharacterEncoding())
+                        .map(RemoteRequest::toCharset))
                 /*
                  * Servlet Spec, 3.12 Request data encoding
                  *
@@ -471,6 +477,15 @@ final class RemoteRequest extends HttpServletRequestWrapper implements HttpReque
     private State buffer() {
         return state.updateAndGet(throwingUnaryOperator(state ->
                 state.buffer(getRequest())));
+    }
+
+    @Nullable
+    private static Charset toCharset(final String charsetName) {
+        try {
+            return Charset.forName(charsetName);
+        } catch (final IllegalCharsetNameException | UnsupportedCharsetException e) {
+            return null;
+        }
     }
 
     @SneakyThrows

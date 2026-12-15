@@ -4,9 +4,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.UnsupportedEncodingException;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.UTF_16;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Collections.emptyEnumeration;
+import static java.util.Collections.enumeration;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,6 +29,66 @@ class RemoteRequestTest {
     void setUp() {
         when(httpServletRequest.getHeaderNames()).thenReturn(emptyEnumeration());
         remoteRequest = new RemoteRequest(httpServletRequest, FormRequestMode.OFF);
+    }
+
+    @Test
+    void shouldUseCharacterEncodingWhenContentTypeHasNoCharset() throws Exception {
+        final RemoteRequest unit = requestWith("text/plain", "UTF-8");
+        when(httpServletRequest.getInputStream()).thenReturn(
+                new ServletInputStreamAdapter(new ByteArrayInputStream("café".getBytes(UTF_8))));
+
+        unit.withBody();
+
+        assertEquals(UTF_8, unit.getCharset());
+        assertEquals("café", unit.getBodyAsString());
+        assertEquals("café", unit.getReader().readLine());
+    }
+
+    @Test
+    void shouldUseCharacterEncodingWhenContentTypeIsAbsent() {
+        when(httpServletRequest.getCharacterEncoding()).thenReturn("UTF-8");
+        final RemoteRequest unit = new RemoteRequest(httpServletRequest, FormRequestMode.OFF);
+
+        assertEquals(UTF_8, unit.getCharset());
+    }
+
+    @Test
+    void shouldPreferContentTypeCharsetOverCharacterEncoding() {
+        final RemoteRequest unit = requestWith("text/plain; charset=UTF-16", "UTF-8");
+
+        assertEquals(UTF_16, unit.getCharset());
+    }
+
+    @Test
+    void shouldUseCharacterEncodingWhenContentTypeCharsetIsInvalid() {
+        final RemoteRequest unit = requestWith("text/plain; charset=no-such-charset", "UTF-8");
+
+        assertEquals(UTF_8, unit.getCharset());
+    }
+
+    @Test
+    void shouldKeepUtf8ForJsonRegardlessOfCharacterEncoding() {
+        final RemoteRequest unit = requestWith("application/json", "ISO-8859-1");
+
+        assertEquals(UTF_8, unit.getCharset());
+    }
+
+    @Test
+    void shouldFallBackToIsoWhenCharacterEncodingIsInvalid() {
+        assertEquals(ISO_8859_1, requestWith("text/plain", "no-such-charset").getCharset());
+        assertEquals(ISO_8859_1, requestWith("text/plain", "ill egal").getCharset());
+    }
+
+    @Test
+    void shouldFallBackToIsoWhenNeitherContentTypeNorCharacterEncodingIsSet() {
+        assertEquals(ISO_8859_1, remoteRequest.getCharset());
+    }
+
+    private RemoteRequest requestWith(final String contentType, final String characterEncoding) {
+        when(httpServletRequest.getHeaderNames()).thenAnswer(invocation -> enumeration(singletonList("Content-Type")));
+        when(httpServletRequest.getHeaders("Content-Type")).thenAnswer(invocation -> enumeration(singletonList(contentType)));
+        when(httpServletRequest.getCharacterEncoding()).thenReturn(characterEncoding);
+        return new RemoteRequest(httpServletRequest, FormRequestMode.OFF);
     }
 
     @Test

@@ -64,7 +64,13 @@ class JsonUtilJackson2Test {
         return Stream.of(
                 "{}",
                 "[]",
-                "{\"foo\":\"bar\"}"
+                "{\"foo\":\"bar\"}",
+                "{\"foo\":\"bar\"}\n",
+                " [1, 2] ",
+                "123",
+                "\"hello\"",
+                "true",
+                "null"
         );
     }
 
@@ -78,9 +84,17 @@ class JsonUtilJackson2Test {
 
     static Stream<String> invalidJsonForParsing() {
         return Stream.of(
+                "",
+                "   ",
                 "{foo}",
                 "{\"foo\":\"bar\"",
-                "no healthy upstream"
+                "no healthy upstream",
+                "{\"a\":1}{\"b\":2}",
+                "{\"a\":1}\n{\"b\":2}",
+                "[1] [2]",
+                "1 2",
+                "{\"a\":1}]",
+                "{\"a\":1}x"
         );
     }
 

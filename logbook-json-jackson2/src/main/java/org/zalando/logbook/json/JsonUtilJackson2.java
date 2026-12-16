@@ -44,13 +44,17 @@ final class JsonUtilJackson2 {
 
     /**
      * Full streaming validation — only called if looksLikeJson() passes.
+     * Validates that the body contains a single root JSON value without building an in-memory tree.
      */
     static boolean isValidJson(final String body, final ObjectMapper mapper) {
         try (JsonParser parser = mapper.createParser(body)) {
-            while (parser.nextToken() != null) {
-                // drain tokens — exception thrown if invalid
+            if (parser.nextToken() == null) {
+                return false;
             }
-            return true;
+            // skipChildren() reads every nested token, so syntax errors throw
+            parser.skipChildren();
+            // a single root value must be followed by the end of input
+            return parser.nextToken() == null;
         } catch (final Exception e) {
             return false;
         }

@@ -221,6 +221,32 @@ final class JsonHttpLogFormatterJackson2Test {
     }
 
     @ParameterizedTest
+    @MethodSource("validatingUnits")
+    void shouldNotEmbedMultipleJsonValuesRequestBodyWhenValidationEnabled(final HttpLogFormatter unit) throws IOException {
+        final HttpRequest request = MockHttpRequest.create()
+                .withContentType("application/json")
+                .withBodyAsString("{\"a\":1}{\"b\":2}");
+
+        final String json = unit.format(new SimplePrecorrelation("", systemUTC()), request);
+
+        with(json)
+                .assertEquals("$.body", "{\"a\":1}{\"b\":2}");
+    }
+
+    @ParameterizedTest
+    @MethodSource("validatingUnits")
+    void shouldEmbedValidJsonRequestBodyWhenValidationEnabled(final HttpLogFormatter unit) throws IOException {
+        final HttpRequest request = MockHttpRequest.create()
+                .withContentType("application/json")
+                .withBodyAsString("{\"a\":1}");
+
+        final String json = unit.format(new SimplePrecorrelation("", systemUTC()), request);
+
+        with(json)
+                .assertEquals("$.body.a", 1);
+    }
+
+    @ParameterizedTest
     @MethodSource("units")
     void shouldNotEmbedReplacedJsonRequestBody(final HttpLogFormatter unit) throws IOException {
         final HttpRequest request = MockHttpRequest.create()

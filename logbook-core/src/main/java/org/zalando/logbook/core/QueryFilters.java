@@ -75,6 +75,8 @@ public final class QueryFilters {
         return query -> processParsedQueryParams(query, (String paramName, String paramValue) -> {
             if (predicate.test(paramName)) {
                 return null; // indicate removal
+            } else if (paramValue == null) {
+                return paramName;
             } else {
                 return paramName + "=" + paramValue;
             }

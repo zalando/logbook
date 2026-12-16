@@ -76,9 +76,9 @@ final class CurlHttpLogFormatterTest {
 
         assertThat(curl)
                 .isEqualTo("c9408eaa-677d-11e5-9457-10ddb1ee7671 " +
-                        "curl -v -X GET 'http://localhost/test?char=\\'' " +
-                        "-H 'Foo\\'Bar: Baz' " +
-                        "--data-binary '{\"message\":\"Hello, \\'world\\'!\"}'");
+                        "curl -v -X GET 'http://localhost/test?char='\\''' " +
+                        "-H 'Foo'\\''Bar: Baz' " +
+                        "--data-binary '{\"message\":\"Hello, '\\''world'\\''!\"}'");
     }
 
     @Test

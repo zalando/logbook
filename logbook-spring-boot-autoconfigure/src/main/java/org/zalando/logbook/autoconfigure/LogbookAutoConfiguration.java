@@ -530,6 +530,7 @@ public class LogbookAutoConfiguration {
         }
 
         @Bean
+        @ConditionalOnBean(SecurityFilterChain.class)
         @ConditionalOnProperty(name = "logbook.secure-filter.enabled", havingValue = "true", matchIfMissing = true)
         @ConditionalOnMissingBean(name = FILTER_NAME)
         public FilterRegistrationBean<?> secureLogbookFilter(

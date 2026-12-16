@@ -64,7 +64,8 @@ public final class CurlHttpLogFormatter implements HttpLogFormatter {
     }
 
     private static String escape(final String s) {
-        return s.replace("'", "\\'");
+        // a backslash is literal within single quotes, so close the quotes, escape and reopen them
+        return s.replace("'", "'\\''");
     }
 
     @Override

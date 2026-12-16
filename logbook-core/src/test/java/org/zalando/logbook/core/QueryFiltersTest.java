@@ -62,6 +62,8 @@ final class QueryFiltersTest {
             "q=boots&test=true&q=boots,test=true",
             "q&q=1&q=2&q=3&test=true&q=4&q=5,'test=true'",
             "q=1&q=2&q=3,''",
+            "active&q=boots,active",
+            "active&sort=&q,active&sort=",
             "'',''"
     })
     @ParameterizedTest

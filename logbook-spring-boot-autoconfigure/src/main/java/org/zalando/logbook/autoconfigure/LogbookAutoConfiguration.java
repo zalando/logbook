@@ -21,6 +21,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.Ordered;
@@ -345,7 +346,6 @@ public class LogbookAutoConfiguration {
     @API(status = INTERNAL)
     @Bean
     @ConditionalOnMissingBean(Sink.class)
-    @ConditionalOnProperty(name = "logbook.write.chunk-size", matchIfMissing = true)
     @ConditionalOnBooleanProperty(value = "logbook.write.status-code-based", havingValue = false, matchIfMissing = true)
     public Sink sink(final HttpLogFormatter formatter, final HttpLogWriter writer) {
         return new DefaultSink(formatter, writer);
@@ -363,7 +363,7 @@ public class LogbookAutoConfiguration {
     @Bean
     @Primary
     @ConditionalOnBean(Sink.class)
-    @ConditionalOnProperty("logbook.write.chunk-size")
+    @Conditional(ChunkingSinkCondition.class)
     public Sink chunkingSink(final Sink sink) {
         return new ChunkingSink(sink, properties.getWrite().getChunkSize());
     }

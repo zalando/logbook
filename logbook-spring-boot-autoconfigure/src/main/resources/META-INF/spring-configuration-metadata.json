@@ -268,7 +268,7 @@
       "name": "logbook.write.chunk-size",
       "type": "java.lang.Integer",
       "defaultValue": 0,
-      "description": "Split log lines into smaller chunks of size up-to `chunk-size`."
+      "description": "Split log lines into smaller chunks of size up-to `chunk-size`. `0` or a negative value disables chunking."
     },
     {
       "name": "logbook.write.status-code-based",

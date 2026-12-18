@@ -37,6 +37,9 @@ import static org.zalando.logbook.servlet.ByteStreams.toByteArray;
 
 final class RemoteRequest extends HttpServletRequestWrapper implements HttpRequest {
 
+    private static final Predicate<String> FORM_REQUEST = MediaTypeQuery.compile("application/x-www-form-urlencoded");
+    private static final Predicate<String> MULTIPART_REQUEST = MediaTypeQuery.compile("multipart/*");
+
     private final AtomicReference<State> state;
 
     /**
@@ -247,17 +250,11 @@ final class RemoteRequest extends HttpServletRequestWrapper implements HttpReque
     }
 
     private static boolean isFormRequest(final ServletRequest request) {
-        final Predicate<String> FORM_REQUEST = MediaTypeQuery.compile("application/x-www-form-urlencoded");
-        return Optional.ofNullable(request.getContentType())
-                .filter(FORM_REQUEST)
-                .isPresent();
+        return FORM_REQUEST.test(request.getContentType());
     }
 
     private static boolean isMultipartRequest(final ServletRequest request) {
-        final Predicate<String> FORM_REQUEST = MediaTypeQuery.compile("multipart/*");
-        return Optional.ofNullable(request.getContentType())
-                .filter(FORM_REQUEST)
-                .isPresent();
+        return MULTIPART_REQUEST.test(request.getContentType());
     }
 
     private static byte[] reconstructFormBody(final ServletRequest request, final Charset charset) {

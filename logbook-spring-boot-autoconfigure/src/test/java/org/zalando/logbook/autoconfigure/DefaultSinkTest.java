@@ -26,6 +26,32 @@ class DefaultSinkTest {
         }
     }
 
+    @LogbookTest(properties = "logbook.write.chunk-size = 0")
+    @Nested
+    class ConfigurationWithZeroChunkSize {
+
+        @Autowired
+        private Sink sink;
+
+        @Test
+        void shouldUseDefaultSinkWhenChunkSizeIsZero() {
+            assertThat(sink).isExactlyInstanceOf(DefaultSink.class);
+        }
+    }
+
+    @LogbookTest(properties = "logbook.write.chunk-size = -1")
+    @Nested
+    class ConfigurationWithNegativeChunkSize {
+
+        @Autowired
+        private Sink sink;
+
+        @Test
+        void shouldUseDefaultSinkWhenChunkSizeIsNegative() {
+            assertThat(sink).isExactlyInstanceOf(DefaultSink.class);
+        }
+    }
+
     @LogbookTest(properties = "logbook.write.chunk-size = 100")
     @Nested
     class ConfigurationWithChunkingSink {

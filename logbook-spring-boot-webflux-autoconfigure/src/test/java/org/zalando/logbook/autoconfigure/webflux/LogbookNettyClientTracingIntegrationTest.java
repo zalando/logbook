@@ -1,6 +1,7 @@
 package org.zalando.logbook.autoconfigure.webflux;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import io.micrometer.observation.ObservationRegistry;
@@ -73,6 +74,16 @@ class LogbookNettyClientTracingIntegrationTest {
     private RemotePorts remotePorts;
 
     private final List<String> loggedTraceIds = new CopyOnWriteArrayList<>();
+
+    /**
+     * {@code spring.reactor.context-propagation=auto} enables automatic context propagation once, when the application
+     * context starts, and {@link #tearDown()} disables it again. Spring caches the context, so when this class runs
+     * again in the same JVM the context is reused and propagation would stay disabled; enable it for every run.
+     */
+    @BeforeAll
+    static void enableContextPropagation() {
+        Hooks.enableAutomaticContextPropagation();
+    }
 
     @AfterAll
     static void tearDown() {

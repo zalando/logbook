@@ -70,7 +70,8 @@ final class HttpAttributesTest {
         assertThat(attributes.isEmpty()).isFalse();
         assertThat(attributes).isEqualTo(new HttpAttributes(mapWithTwoKeys));
         assertThat(attributes.hashCode()).isEqualTo(mapWithTwoKeys.hashCode());
-        assertThat(attributes.toString()).isEqualTo("{key1=val1, key2=val2}");
+        // HashMap does not define an iteration order, so either order of the two entries is valid
+        assertThat(attributes.toString()).isIn("{key1=val1, key2=val2}", "{key2=val2, key1=val1}");
 
         assertThatThrownBy(() -> attributes.put("key", "val"))
                 .isInstanceOf(UnsupportedOperationException.class);

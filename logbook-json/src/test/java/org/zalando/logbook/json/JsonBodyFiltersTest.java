@@ -237,4 +237,24 @@ class JsonBodyFiltersTest {
                 .isEqualTo("{\"foo\":\"fooXXX1.0\",\"bar\":\"barXXXfalse\",\"baz\":\"bazXXX\"secret\"\"}");
     }
 
+    @Test
+    void shouldReturnSameBodyInstanceWhenNoPropertyMatches() {
+        final BodyFilter unit = replaceJsonStringProperty(
+                singleton("password"), "XXX");
+        final String body = "{\"id\":\"1\", \"name\":\"Bob\"}";
+
+        assertThat(unit.filter(contentType, body)).isSameAs(body);
+    }
+
+    @Test
+    void shouldPreserveNonMatchingPropertiesAroundReplacements() {
+        final BodyFilter unit = replaceJsonStringProperty(
+                singleton("password"), "XXX");
+
+        final String actual = unit.filter(contentType,
+                "{\"a\":\"$1\", \"password\" : \"one\", \"b\":\"\\\\\", \"password\":\"two\", \"c\":\"3\"}");
+
+        assertThat(actual).isEqualTo(
+                "{\"a\":\"$1\", \"password\" : \"XXX\", \"b\":\"\\\\\", \"password\":\"XXX\", \"c\":\"3\"}");
+    }
 }

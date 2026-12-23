@@ -79,21 +79,26 @@ final class PrimitiveJsonPropertyBodyFilter implements BodyFilter {
     public String filter(@Nullable final String contentType, final String body) {
         if (ContentType.isJsonMediaType(contentType)) {
             final Matcher matcher = pattern.matcher(body);
-            final StringBuffer result = new StringBuffer(body.length());
+            StringBuilder result = null;
 
             while (matcher.find()) {
-                if (predicate.test(matcher.group("property"))) {
+                final String property = matcher.group("property");
+                // skipped properties are copied by the next appendReplacement or appendTail
+                if (predicate.test(property)) {
+                    if (result == null) {
+                        result = new StringBuilder(body.length());
+                    }
                     // this preserves whitespaces around properties
                     matcher.appendReplacement(result, "${key}");
-                    result.append(replacement.apply(
-                            matcher.group("property"),
-                            matcher.group("propertyValue")));
-                } else {
-                    matcher.appendReplacement(result, "$0");
+                    result.append(replacement.apply(property, matcher.group("propertyValue")));
                 }
             }
-            matcher.appendTail(result);
 
+            if (result == null) {
+                return body;
+            }
+
+            matcher.appendTail(result);
             return result.toString();
         }
         return body;

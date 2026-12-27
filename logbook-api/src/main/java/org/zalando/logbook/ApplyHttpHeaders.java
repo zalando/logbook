@@ -1,6 +1,5 @@
 package org.zalando.logbook;
 
-import jakarta.annotation.Nullable;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -8,7 +7,6 @@ import java.util.function.BiPredicate;
 import java.util.function.UnaryOperator;
 
 import static java.util.Collections.singleton;
-import static org.zalando.logbook.Fold.fold;
 
 interface ApplyHttpHeaders extends HttpHeaders {
 
@@ -22,18 +20,6 @@ interface ApplyHttpHeaders extends HttpHeaders {
 
     @Override
     default HttpHeaders apply(
-            final Collection<String> names,
-            final BiFunction<String, List<String>, Collection<String>> operator) {
-
-        final HttpHeaders self = this;
-        return fold(names, self, (result, name) -> {
-            final List<String> previous = get(name);
-            return applyTo(operator, name, previous, result);
-        });
-    }
-
-    @Override
-    default HttpHeaders apply(
             final BiPredicate<String, List<String>> predicate,
             final BiFunction<String, List<String>, Collection<String>> operator) {
 
@@ -43,32 +29,6 @@ interface ApplyHttpHeaders extends HttpHeaders {
             }
             return previous;
         });
-    }
-
-    @Override
-    default HttpHeaders apply(
-            final BiFunction<String, List<String>, Collection<String>> operator) {
-
-        final HttpHeaders self = this;
-        return fold(entrySet(), self, (result, entry) -> {
-            final String name = entry.getKey();
-            final List<String> previous = entry.getValue();
-            return applyTo(operator, name, previous, result);
-        });
-    }
-
-    private HttpHeaders applyTo(
-            final BiFunction<String, List<String>, Collection<String>> operator,
-            final String name,
-            final List<String> previous,
-            final HttpHeaders headers) {
-
-        @Nullable final Collection<String> next =
-                operator.apply(name, previous);
-
-        return next == null ?
-                headers.delete(name) :
-                headers.update(name, next);
     }
 
 }

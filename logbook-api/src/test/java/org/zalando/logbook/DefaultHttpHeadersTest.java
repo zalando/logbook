@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.zalando.logbook.DefaultHttpHeaders.EMPTY;
 
 class DefaultHttpHeadersTest {
@@ -80,6 +81,65 @@ class DefaultHttpHeadersTest {
                 .delete("Non-Existent-Key");
 
         assertThat(newHeaders).isSameAs(headers);
+    }
+
+    @Test
+    void bulkUpdateMergesNamesCaseInsensitively() {
+        final Map<String, List<String>> update = new LinkedHashMap<>();
+        update.put("New", lst1);
+        update.put("NEW", lst2);
+        update.put("uppercase", lst3);
+
+        final HttpHeaders actual = headers.update(update);
+
+        final Map<String, List<String>> expected = new LinkedHashMap<>();
+        expected.put("lowercase", lst2);
+        expected.put("MixedCase", lst3);
+        expected.put("New", lst2);
+        expected.put("UPPERCASE", lst3);
+
+        assertThat(actual).containsExactlyEntriesOf(expected);
+    }
+
+    @Test
+    void bulkOperationsDoNotModifyOriginal() {
+        final Map<String, List<String>> before = new LinkedHashMap<>(headers);
+
+        headers.update(Map.of("uppercase", lst3, "new", lst1));
+        headers.apply((name, previous) -> lst1);
+        headers.delete((name, previous) -> true);
+
+        assertThat(headers).containsExactlyEntriesOf(before);
+    }
+
+    @Test
+    void bulkUpdateCopiesValues() {
+        final List<String> values = new ArrayList<>(lst1);
+        final HttpHeaders actual = HttpHeaders.of(Map.of("H1", values));
+
+        values.add("v3");
+
+        assertThat(actual).containsEntry("H1", lst1);
+    }
+
+    @Test
+    void updateCopiesSingleValue() {
+        final List<String> values = new ArrayList<>(List.of("v1"));
+        final HttpHeaders actual = HttpHeaders.of(Map.of("H1", values));
+
+        values.set(0, "v2");
+
+        assertThat(actual).containsEntry("H1", List.of("v1"));
+        assertThatThrownBy(() -> actual.get("H1").add("v3"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void uselessBulkOperationsPreserveOriginalInstance() {
+        assertThat(headers.update(Map.of("uppercase", lst1, "lowercase", lst2))).isSameAs(headers);
+        assertThat(headers.update(Map.of())).isSameAs(headers);
+        assertThat(headers.apply(List.of("uppercase", "absent"), (name, previous) -> previous)).isSameAs(headers);
+        assertThat(headers.delete((name, previous) -> false)).isSameAs(headers);
     }
 
 }

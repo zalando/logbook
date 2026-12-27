@@ -18,6 +18,11 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -178,13 +183,16 @@ final class LocalResponse extends HttpServletResponseWrapper implements HttpResp
 
     @Override
     public HttpHeaders getHeaders() {
-        HttpHeaders headers = HttpHeaders.empty();
+        final Map<String, List<String>> headers = new LinkedHashMap<>();
 
         for (final String header : getHeaderNames()) {
-            headers = headers.update(header, getHeaders(header));
+            final Collection<String> values = getHeaders(header);
+            if (values != null) {
+                headers.put(header, new ArrayList<>(values));
+            }
         }
 
-        return headers;
+        return HttpHeaders.of(headers);
     }
 
     @Override

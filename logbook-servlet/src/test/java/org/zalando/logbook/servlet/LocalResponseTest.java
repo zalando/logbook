@@ -10,8 +10,10 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
@@ -199,4 +201,14 @@ class LocalResponseTest {
 
         assertThat(new String(response.getBody())).isEqualTo("0123456789");
     }
+
+    @Test
+    void shouldIgnoreHeaderWithoutValues() {
+        when(mock.getHeaderNames()).thenReturn(List.of("X-Null", "X-Present"));
+        when(mock.getHeaders("X-Null")).thenReturn(null);
+        when(mock.getHeaders("X-Present")).thenReturn(List.of("value"));
+
+        assertThat(unit.getHeaders()).containsOnly(entry("X-Present", List.of("value")));
+    }
+
 }

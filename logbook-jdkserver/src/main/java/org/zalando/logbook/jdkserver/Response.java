@@ -10,8 +10,6 @@ import org.zalando.logbook.Origin;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static lombok.AccessLevel.PROTECTED;
@@ -130,11 +128,7 @@ final class Response implements HttpResponse {
 
     @Override
     public HttpHeaders getHeaders() {
-        HttpHeaders headers = HttpHeaders.empty();
-        for (Map.Entry<String, List<String>> e : httpExchange.getResponseHeaders().entrySet()) {
-            headers = headers.update(e.getKey(), e.getValue());
-        }
-        return headers;
+        return HttpHeaders.of(httpExchange.getResponseHeaders());
     }
 
     @Override

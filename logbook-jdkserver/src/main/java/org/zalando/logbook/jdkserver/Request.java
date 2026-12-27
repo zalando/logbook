@@ -10,8 +10,6 @@ import org.zalando.logbook.Origin;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -251,11 +249,7 @@ final class Request implements HttpRequest {
 
     @Override
     public HttpHeaders getHeaders() {
-        HttpHeaders headers = HttpHeaders.empty();
-        for (Map.Entry<String, List<String>> e : httpExchange.getRequestHeaders().entrySet()) {
-            headers = headers.update(e.getKey(), e.getValue());
-        }
-        return headers;
+        return HttpHeaders.of(httpExchange.getRequestHeaders());
     }
 
     @Override

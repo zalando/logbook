@@ -1,5 +1,6 @@
 package org.zalando.logbook;
 
+import jakarta.annotation.Nullable;
 import lombok.AllArgsConstructor;
 import lombok.With;
 import lombok.experimental.Delegate;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 
 import static lombok.AccessLevel.PRIVATE;
 
@@ -42,43 +44,93 @@ final class DefaultHttpHeaders
             final String name,
             final Collection<String> values) {
 
-        TreeMap<String, List<String>> updatedHeaders = associate(headers, name, values);
-        return withHeaders(updatedHeaders);
+        final Builder builder = new Builder();
+        builder.update(name, values);
+        return builder.build();
+    }
+
+    @Override
+    public HttpHeaders update(final Map<String, List<String>> headers) {
+        final Builder builder = new Builder();
+        headers.forEach(builder::update);
+        return builder.build();
+    }
+
+    @Override
+    public HttpHeaders apply(
+            final Collection<String> names,
+            final BiFunction<String, List<String>, Collection<String>> operator) {
+
+        final Builder builder = new Builder();
+        for (final String name : names) {
+            builder.replace(name, operator.apply(name, get(name)));
+        }
+        return builder.build();
+    }
+
+    @Override
+    public HttpHeaders apply(
+            final BiFunction<String, List<String>, Collection<String>> operator) {
+
+        final Builder builder = new Builder();
+        headers.forEach((name, previous) ->
+                builder.replace(name, operator.apply(name, previous)));
+        return builder.build();
     }
 
     @Override
     public HttpHeaders delete(final Collection<String> names) {
-        return withHeaders(delete(headers, names));
+        final Builder builder = new Builder();
+        names.forEach(builder::delete);
+        return builder.build();
     }
 
-    private static List<String> immutableCopy(final Collection<String> values) {
-        return Collections.unmodifiableList(new ArrayList<>(values));
-    }
+    /**
+     * Applies any number of changes to a single copy of the headers, created only when something actually changes.
+     */
+    private final class Builder {
 
-    private static TreeMap<String, List<String>> associate(
-            final TreeMap<String, List<String>> original,
-            final String key,
-            final Collection<String> value) {
+        private TreeMap<String, List<String>> updated = headers;
 
-        if (Objects.equals(original.get(key), value))
-            return original;
+        void update(final String name, final Collection<String> values) {
+            if (!Objects.equals(updated.get(name), values)) {
+                ensureCopied();
+                updated.put(name, immutableCopy(values));
+            }
+        }
 
-        TreeMap<String, List<String>> tmpMap = new TreeMap<>(original);
-        tmpMap.put(key, immutableCopy(value));
-        return tmpMap;
-    }
+        void delete(final String name) {
+            if (updated.containsKey(name)) {
+                ensureCopied();
+                updated.remove(name);
+            }
+        }
 
-    private static TreeMap<String, List<String>> delete(
-            final TreeMap<String, List<String>> original,
-            final Collection<String> keys) {
+        void replace(final String name, @Nullable final Collection<String> values) {
+            if (values == null) {
+                delete(name);
+            } else {
+                update(name, values);
+            }
+        }
 
-        // This internally uses the comparator of the map
-        if (Collections.disjoint(original.keySet(), keys))
-            return original;
+        HttpHeaders build() {
+            return withHeaders(updated);
+        }
 
-        TreeMap<String, List<String>> modifiedMap = new TreeMap<>(original);
-        keys.forEach(modifiedMap::remove);
-        return modifiedMap;
+        private List<String> immutableCopy(final Collection<String> values) {
+            // saves allocations for the most common case, a single value
+            return values.size() == 1 ?
+                    Collections.singletonList(values.iterator().next()) :
+                    Collections.unmodifiableList(new ArrayList<>(values));
+        }
+
+        private void ensureCopied() {
+            if (updated == headers) {
+                updated = new TreeMap<>(headers);
+            }
+        }
+
     }
 
 }

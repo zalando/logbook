@@ -17,10 +17,7 @@ import org.zalando.logbook.Origin;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.Charset;
-import java.util.List;
-import java.util.Map.Entry;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -198,23 +195,11 @@ final class LocalRequest implements org.zalando.logbook.HttpRequest {
 
     @Override
     public HttpHeaders getHeaders() {
-        HttpHeaders headers = HttpHeaders.empty();
-
-        final Set<Entry<String, List<String>>> entries =
+        return HttpHeaders.of(
                 Stream.of(request.getHeaders())
                         .collect(groupingBy(
                                 Header::getName,
-                                mapping(Header::getValue, toList())))
-                        .entrySet();
-
-        for (final Entry<String, List<String>> entry : entries) {
-            final String name = entry.getKey();
-            final List<String> values = entry.getValue();
-
-            headers = headers.update(name, values);
-        }
-
-        return headers;
+                                mapping(Header::getValue, toList()))));
     }
 
     @Override

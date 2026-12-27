@@ -23,6 +23,9 @@ import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -411,15 +414,15 @@ final class RemoteRequest extends HttpServletRequestWrapper implements HttpReque
 
     @Override
     public HttpHeaders getHeaders() {
-        HttpHeaders headers = HttpHeaders.empty();
+        final Map<String, List<String>> headers = new LinkedHashMap<>();
         final Enumeration<String> names = getHeaderNames();
 
         while (names.hasMoreElements()) {
             final String name = names.nextElement();
-            headers = headers.update(name, list(getHeaders(name)));
+            headers.put(name, list(getHeaders(name)));
         }
 
-        return headers;
+        return HttpHeaders.of(headers);
     }
 
     @Override
